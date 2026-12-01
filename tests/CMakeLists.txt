@@ -13,6 +13,7 @@ add_executable(fc_tests
     test_mixer.cpp
     test_plant.cpp
     test_gyro_model.cpp
+    test_quat.cpp
 )
 target_link_libraries(fc_tests PRIVATE fc_core fc_sim fc_warnings GTest::gtest_main)
 
