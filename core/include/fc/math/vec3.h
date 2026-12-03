@@ -1,6 +1,8 @@
 #pragma once
 #include <type_traits>
 #include <cmath>
+#include <fc/math/constants.h>
+#include <fc/math/utils.h>
 
 namespace fc{
     struct Vec3 {
@@ -39,6 +41,25 @@ namespace fc{
     }
     
     inline Vec3 operator*(float s, const Vec3& v) {
-    return v * s;
+        return v * s;
+    }
+    inline float dot(const Vec3& a, const Vec3& b){
+        return a.x*b.x + a.y*b.y + a.z*b.z;
+    }
+
+    inline float lengthSq(const Vec3& v){
+        return dot(v, v);
+    }
+
+    inline float length(const Vec3& v){
+        return std::sqrt(lengthSq(v));
+    }
+
+    inline Vec3 normalize(const Vec3& v){
+        float n2=v.x*v.x + v.y*v.y + v.z*v.z;
+        if (!(n2>kNormEps && fc::isFinite(n2)))
+            return{0.0f,0.0f,0.0f};
+        float inv=1.0f/std::sqrt(n2);
+        return{v.x*inv, v.y*inv, v.z*inv};
     }
 }

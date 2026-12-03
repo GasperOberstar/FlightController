@@ -33,12 +33,12 @@ namespace fc{
 
         //Normalization
         Quat operator!() const{
-            float n2=w * w + x * x + y * y + z * z;
+            float n2=w*w + x*x + y*y + z*z;
             if (!(n2>kNormEps && fc::isFinite(n2)))
-                return{1,0,0,0};
+                return{1.0f,0.0f,0.0f,0.0f};
             float inv=1.0f/std::sqrt(n2);
             return{w*inv, x*inv, y*inv, z*inv};
-        };
+        }
 
     };
     static_assert(sizeof(Quat) == 16);
