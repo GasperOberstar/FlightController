@@ -12,7 +12,10 @@ namespace fc{
     //Euler angles: ZYX aerospace (yaw, then pitch, then roll), angles in radians
     //Identity quaternion = body aligned with world (drone level)
     struct Quat{
-        float w, x, y, z;
+        float w=1.0f;
+        float x=0.0f;
+        float y=0.0f;
+        float z=0.0f;
 
         //Hamilton product
         Quat operator*(const Quat& rhs) const{
@@ -29,25 +32,51 @@ namespace fc{
             return{
                 w, -x, -y, -z
             };
-        }   
-
-        //Normalization
-        Quat operator!() const{
-            float n2=w*w + x*x + y*y + z*z;
-            if (!(n2>kNormEps && fc::isFinite(n2)))
-                return{1.0f,0.0f,0.0f,0.0f};
-            float inv=1.0f/std::sqrt(n2);
-            return{w*inv, x*inv, y*inv, z*inv};
         }
-
     };
     static_assert(sizeof(Quat) == 16);
     static_assert(std::is_trivially_copyable_v<Quat>);
     static_assert(std::is_standard_layout_v<Quat>);
+    static_assert(std::is_aggregate_v<Quat>);
 
+    [[nodiscard]]inline bool normalize(Quat& q){
+        float n2=q.w*q.w + q.x*q.x + q.y*q.y + q.z*q.z;
+        if (!(n2>kNormEps && fc::isFinite(n2)))
+            return false;
+        float inv=1.0f/std::sqrt(n2);
+            q.w*=inv; q.x*=inv; q.y*=inv; q.z*=inv;
+        return true;
+    }
+    
     inline Vec3 rotate(const Quat& q, const Vec3& v){
         Vec3 u={q.x, q.y, q.z};
         Vec3 t=2.0f*cross(u, v);
         return v + q.w * t + cross(u, t);
+    }
+
+    inline Quat quatFromRotVec(const Vec3& v){
+        float thetaSq=v.x*v.x + v.y*v.y + v.z*v.z;
+        float w, s;
+        if(thetaSq < kSmallAngleSq){
+            w=1.0f - thetaSq/8.0f;
+            s=0.5f - thetaSq/48.0f;
+        }
+        else{
+            float theta=std::sqrt(thetaSq);
+            float halftheta=0.5f*theta;
+            w=std::cos(halftheta);
+            s=std::sin(halftheta)/theta;
+        }
+        return{w, v.x*s, v.y*s, v.z*s};
+    }
+
+    [[nodiscard]]inline bool integrateGyro(Quat& q, const Vec3& omega, float dt){
+        if(!(isFinite(dt) && dt>0.0f && isFinite(omega)))
+            return false;
+        Quat candidate=q*quatFromRotVec(omega*dt);
+        if(!normalize(candidate))
+            return false;
+        q=candidate;
+        return true;
     }
 }

@@ -6,7 +6,9 @@
 
 namespace fc{
     struct Vec3 {
-        float x, y, z;
+        float x=0.0f;
+        float y=0.0f;
+        float z=0.0f;
 
         Vec3 operator+(const Vec3& rhs) const{
             return{
@@ -31,6 +33,7 @@ namespace fc{
     static_assert(sizeof(Vec3) == 12);
     static_assert(std::is_trivially_copyable_v<Vec3>);
     static_assert(std::is_standard_layout_v<Vec3>);
+    static_assert(std::is_aggregate_v<Vec3>);
 
     inline Vec3 cross(const Vec3& a, const Vec3& b){
         return{
@@ -43,6 +46,7 @@ namespace fc{
     inline Vec3 operator*(float s, const Vec3& v) {
         return v * s;
     }
+
     inline float dot(const Vec3& a, const Vec3& b){
         return a.x*b.x + a.y*b.y + a.z*b.z;
     }
@@ -55,11 +59,16 @@ namespace fc{
         return std::sqrt(lengthSq(v));
     }
 
-    inline Vec3 normalize(const Vec3& v){
+    [[nodiscard]]inline bool normalize(Vec3& v){
         float n2=v.x*v.x + v.y*v.y + v.z*v.z;
         if (!(n2>kNormEps && fc::isFinite(n2)))
-            return{0.0f,0.0f,0.0f};
+            return false;
         float inv=1.0f/std::sqrt(n2);
-        return{v.x*inv, v.y*inv, v.z*inv};
+        v.x*=inv; v.y*=inv; v.z*=inv;
+        return true;
+    }
+
+    [[nodiscard]] inline bool isFinite(const Vec3& v){
+        return(isFinite(v.x) && isFinite(v.y) && isFinite(v.z));
     }
 }

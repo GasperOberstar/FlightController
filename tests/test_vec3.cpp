@@ -1,17 +1,19 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <type_traits>
 
 #include <fc/math/vec3.h>
 
-using fc::Vec3;
 using fc::cross;
 using fc::dot;
+using fc::isFinite;  // float and Vec3 overloads
 using fc::length;
 using fc::lengthSq;
 using fc::normalize;
+using fc::Vec3;
 
 namespace {
 
@@ -45,12 +47,35 @@ bool near(float a, float b, float tol = kTol) { return std::fabs(a - b) <= tol; 
            << b.x << "," << b.y << "," << b.z << "} (exact)";
 }
 
+// Bit-for-bit comparison, for "object unchanged" checks (NaN != NaN with ==).
+template <class T>
+bool bitEqual(const T& a, const T& b) {
+    static_assert(std::is_trivially_copyable_v<T>);
+    return std::memcmp(&a, &b, sizeof(T)) == 0;
+}
+
+// normalize must fail AND leave the object bit-for-bit untouched.
+void expectNormalizeFailsUnchanged(const Vec3& input) {
+    Vec3 v = input;
+    EXPECT_FALSE(normalize(v));
+    EXPECT_TRUE(bitEqual(v, input));
+}
+
 }  // namespace
 
 // ---------- layout ----------
 static_assert(sizeof(Vec3) == 12);
 static_assert(std::is_trivially_copyable_v<Vec3>);
 static_assert(std::is_standard_layout_v<Vec3>);
+static_assert(std::is_aggregate_v<Vec3>);
+
+// ---------- defaults ----------
+TEST(Vec3Defaults, DefaultAndValueInitAreZero) {
+    Vec3 a;
+    Vec3 b{};
+    EXPECT_TRUE(exactVec(a, ZERO));
+    EXPECT_TRUE(exactVec(b, ZERO));
+}
 
 // ---------- + and - ----------
 TEST(Vec3AddSub, Basic) {
@@ -188,57 +213,76 @@ TEST(Vec3Length, NegationDoesNotChangeLength) {
     EXPECT_EQ(length(v * -1.0f), length(v));
 }
 
-// ---------- normalize ----------
+// ---------- isFinite(Vec3) ----------
+TEST(Vec3IsFinite, FiniteVectorsAreTrue) {
+    EXPECT_TRUE(isFinite(Vec3{1, 2, 3}));
+    EXPECT_TRUE(isFinite(Vec3{0, 0, 0}));
+}
+
+TEST(Vec3IsFinite, NaNInXIsFalse) { EXPECT_FALSE(isFinite(Vec3{kNaN, 0, 0})); }
+TEST(Vec3IsFinite, NaNInYIsFalse) { EXPECT_FALSE(isFinite(Vec3{0, kNaN, 0})); }
+TEST(Vec3IsFinite, NaNInZIsFalse) { EXPECT_FALSE(isFinite(Vec3{0, 0, kNaN})); }
+
+TEST(Vec3IsFinite, InfinityInAnyComponentIsFalse) {
+    for (float bad : {kInf, -kInf}) {
+        EXPECT_FALSE(isFinite(Vec3{bad, 0, 0}));
+        EXPECT_FALSE(isFinite(Vec3{0, bad, 0}));
+        EXPECT_FALSE(isFinite(Vec3{0, 0, bad}));
+    }
+}
+
+// ---------- normalize(Vec3&) ----------
 TEST(Vec3Normalize, KnownValues) {
-    EXPECT_TRUE(nearVec(normalize(Vec3{3, 4, 0}), Vec3{0.6f, 0.8f, 0.0f}));
-    EXPECT_TRUE(nearVec(normalize(Vec3{0, 0, 5}), Z));
+    Vec3 a{3, 4, 0};
+    EXPECT_TRUE(normalize(a));
+    EXPECT_TRUE(nearVec(a, Vec3{0.6f, 0.8f, 0.0f}));
+
+    Vec3 b{0, 0, 5};
+    EXPECT_TRUE(normalize(b));
+    EXPECT_TRUE(nearVec(b, Z));
 }
 
 TEST(Vec3Normalize, ResultHasUnitLengthAndKeepsDirection) {
     const Vec3 vs[] = {{1, 2, 3}, {-7, 0.1f, 30}, {0, -2, 0}, {100, 200, -300}};
-    for (const Vec3& v : vs) {
-        EXPECT_NEAR(length(normalize(v)), 1.0f, kTol);
-        EXPECT_TRUE(nearVec(normalize(v * 3.0f), normalize(v)));
+    for (const Vec3& in : vs) {
+        Vec3 a = in;
+        Vec3 b = in * 3.0f;
+        ASSERT_TRUE(normalize(a));
+        ASSERT_TRUE(normalize(b));
+        EXPECT_NEAR(length(a), 1.0f, kTol);
+        EXPECT_TRUE(nearVec(a, b));
     }
 }
 
-TEST(Vec3Normalize, ZeroVectorReturnsZero) {
-    EXPECT_TRUE(exactVec(normalize(ZERO), ZERO));
+TEST(Vec3Normalize, ZeroFailsAndIsUnchanged) { expectNormalizeFailsUnchanged(ZERO); }
+
+TEST(Vec3Normalize, TinyFailsAndIsUnchanged) {
+    // n2 = 3e-14: passes only if kNormEps is above that.
+    expectNormalizeFailsUnchanged(Vec3{1e-7f, 1e-7f, 1e-7f});
 }
 
-TEST(Vec3Normalize, TinyVectorReturnsZero) {
-    // n2 = 3e-14: passes only if your epsilon is above that.
-    EXPECT_TRUE(exactVec(normalize(Vec3{1e-7f, 1e-7f, 1e-7f}), ZERO));
+TEST(Vec3Normalize, NaNInXFailsAndIsUnchanged) { expectNormalizeFailsUnchanged(Vec3{kNaN, 0, 1}); }
+TEST(Vec3Normalize, NaNInYFailsAndIsUnchanged) { expectNormalizeFailsUnchanged(Vec3{0, kNaN, 1}); }
+TEST(Vec3Normalize, NaNInZFailsAndIsUnchanged) { expectNormalizeFailsUnchanged(Vec3{0, 1, kNaN}); }
+
+TEST(Vec3Normalize, InfinityFailsAndIsUnchanged) {
+    // Break-it check: remove the isFinite(n2) guard and this goes red
+    // (inv = 0, inf * 0 = NaN written into v, and true is returned).
+    expectNormalizeFailsUnchanged(Vec3{kInf, 0, 0});
+    expectNormalizeFailsUnchanged(Vec3{0, -kInf, 0});
+    expectNormalizeFailsUnchanged(Vec3{1, 2, kInf});
 }
 
-TEST(Vec3Normalize, NaNInXReturnsZero) {
-    EXPECT_TRUE(exactVec(normalize(Vec3{kNaN, 0, 1}), ZERO));
-}
-
-TEST(Vec3Normalize, NaNInYReturnsZero) {
-    EXPECT_TRUE(exactVec(normalize(Vec3{0, kNaN, 1}), ZERO));
-}
-
-TEST(Vec3Normalize, NaNInZReturnsZero) {
-    EXPECT_TRUE(exactVec(normalize(Vec3{0, 1, kNaN}), ZERO));
-}
-
-TEST(Vec3Normalize, InfinityReturnsZero) {
-    // Without the isFinite guard: n2 = inf -> inv = 0 -> inf*0 = NaN.
-    // Remove the guard temporarily and confirm this test goes red.
-    EXPECT_TRUE(exactVec(normalize(Vec3{kInf, 0, 0}), ZERO));
-    EXPECT_TRUE(exactVec(normalize(Vec3{0, -kInf, 0}), ZERO));
-    EXPECT_TRUE(exactVec(normalize(Vec3{1, 2, kInf}), ZERO));
-}
-
-TEST(Vec3Normalize, OverflowingFiniteInputReturnsZero) {
-    // DOCUMENTED BEHAVIOR: (1e20)^2 = 1e40 > FLT_MAX, so n2 overflows to inf
-    // and the input is treated as invalid. Magnitudes above ~1.8e19 are rejected.
-    EXPECT_TRUE(exactVec(normalize(Vec3{1e20f, 1e20f, 1e20f}), ZERO));
+TEST(Vec3Normalize, OverflowingFiniteInputFailsAndIsUnchanged) {
+    // DOCUMENTED: (1e20)^2 overflows float, so n2 = inf and the input is
+    // rejected. Magnitudes above ~1.8e19 are treated as invalid.
+    expectNormalizeFailsUnchanged(Vec3{1e20f, 1e20f, 1e20f});
 }
 
 TEST(Vec3Normalize, LargestSafeInputStillNormalizes) {
-    // Boundary: 3 * (1e19)^2 = 3e38 < FLT_MAX (3.4e38), so n2 is still finite.
+    // 3 * (1e19)^2 = 3e38 < FLT_MAX (3.4e38), so n2 is still finite.
+    Vec3 v{1e19f, 1e19f, 1e19f};
     const float c = 0.57735027f;
-    EXPECT_TRUE(nearVec(normalize(Vec3{1e19f, 1e19f, 1e19f}), Vec3{c, c, c}));
+    EXPECT_TRUE(normalize(v));
+    EXPECT_TRUE(nearVec(v, Vec3{c, c, c}));
 }
