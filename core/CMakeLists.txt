@@ -2,6 +2,8 @@ add_library(fc_core STATIC
     src/pt1.cpp
     src/pid.cpp
     src/mixer.cpp
+    src/attitude_estimator.cpp
+    src/mahony.cpp
 )
 
 target_include_directories(fc_core PUBLIC include)

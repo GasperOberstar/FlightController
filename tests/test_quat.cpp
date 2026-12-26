@@ -440,4 +440,4 @@ TEST(IntegrateGyro, ConventionBodyFrameRightMultiply) {
     EXPECT_TRUE(integrateGyro(q, r, 1.0f));
     EXPECT_TRUE(nearQuat(q, body, 1e-6f));
     EXPECT_FALSE(nearQuat(q, world, 1e-3f));
-}
+} 
